@@ -1,12 +1,10 @@
 /// <reference types="@testing-library/jest-dom" />
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { test, expect, vi } from "vitest";
+import { test, expect, vi, beforeEach } from "vitest";
 import { SpendLimitForm } from "@/components/policies/SpendLimitForm";
 
 vi.mock("@/components/ui/select", () => ({
-  Select: ({ children, onValueChange, defaultValue }: any) => (
-    <div data-testid="select">{children}</div>
-  ),
+  Select: ({ children }: any) => <div data-testid="select">{children}</div>,
   SelectTrigger: ({ children }: any) => <div role="button">{children}</div>,
   SelectValue: () => <span>Select Window</span>,
   SelectContent: ({ children }: any) => <div>{children}</div>,
@@ -15,6 +13,11 @@ vi.mock("@/components/ui/select", () => ({
 
 const mockSetSpendLimit = vi.fn().mockResolvedValue({
   txHash: "mocktx1234567890abcdef",
+  status: "SUCCESS",
+});
+
+const mockRemoveSpendLimit = vi.fn().mockResolvedValue({
+  txHash: "mocktxremove123456789",
   status: "SUCCESS",
 });
 
@@ -32,9 +35,17 @@ vi.mock("@/hooks/usePolicies", () => ({
     mutateAsync: mockSetSpendLimit,
     isPending: false,
   }),
+  useRemoveSpendLimit: () => ({
+    mutateAsync: mockRemoveSpendLimit,
+    isPending: false,
+  }),
 }));
 
 const WALLET = "C" + "A".repeat(55);
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
 
 test("renders active spend policy with on-chain enforcement badge", () => {
   render(<SpendLimitForm walletAddress={WALLET} credentialId="cred-123" />);
@@ -60,6 +71,20 @@ test("allows entering amount and submitting to set spend limit", async () => {
       expect.objectContaining({
         walletAddress: WALLET,
         amount: 500000000n, // 50 XLM in stroops
+        credentialId: "cred-123",
+      })
+    );
+  });
+});
+
+test("allows removing an active spend limit", async () => {
+  render(<SpendLimitForm walletAddress={WALLET} credentialId="cred-123" />);
+  fireEvent.click(screen.getByRole("button", { name: /Remove Limit/i }));
+
+  await waitFor(() => {
+    expect(mockRemoveSpendLimit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        walletAddress: WALLET,
         credentialId: "cred-123",
       })
     );
