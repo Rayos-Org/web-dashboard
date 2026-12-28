@@ -45,7 +45,7 @@ export default async function PoliciesPage() {
           <SessionKeyList walletAddress={session.walletAddress} />
         </TabsContent>
         <TabsContent value="allow-list">
-          <AllowListEditor walletAddress={session.walletAddress} />
+          <AllowListEditor walletAddress={session.walletAddress} credentialId={session.credentialId} />
         </TabsContent>
       </Tabs>
     </div>

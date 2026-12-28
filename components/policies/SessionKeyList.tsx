@@ -91,8 +91,15 @@ export function SessionKeyList({ walletAddress }: { walletAddress: string }) {
   return (
     <Card>
       <CardHeader className="border-b pb-6">
-        <CardTitle>Session Keys</CardTitle>
-        <CardDescription>Time-limited sub-keys for dApp interactions.</CardDescription>
+        <div className="flex items-center gap-2.5">
+          <CardTitle>Session Keys</CardTitle>
+          <Badge variant="outline" className="border-muted-foreground/30 text-muted-foreground font-medium">
+            Relay Records
+          </Badge>
+        </div>
+        <CardDescription>
+          Passkey-signed session delegation records stored in the relay for dApp UX (contract enforcement uses Spend Limits & Allow-List).
+        </CardDescription>
         <CardAction>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={

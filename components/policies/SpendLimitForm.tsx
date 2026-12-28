@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import { NATIVE_XLM_CONTRACT_ID, formatXLM, toStroops } from "@/hooks/useWallet";
-import { useSpendLimit, useSetSpendLimit } from "@/hooks/usePolicies";
+import { useSpendLimit, useSetSpendLimit, useRemoveSpendLimit } from "@/hooks/usePolicies";
+import { formatWalletError } from "@/lib/errors";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
@@ -10,10 +11,11 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ShieldCheck, ExternalLink, Loader2, Clock } from "lucide-react";
+import { ShieldCheck, ExternalLink, Loader2, Clock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 
 const WINDOWS = [
+  { label: "1 Minute (Testnet Demo)", value: "60" },
   { label: "1 Hour", value: "3600" },
   { label: "24 Hours", value: "86400" },
   { label: "7 Days", value: "604800" },
@@ -33,6 +35,7 @@ export function SpendLimitForm({
 
   const { data: activeLimit, isLoading: loadingLimit } = useSpendLimit(walletAddress);
   const setLimitMutation = useSetSpendLimit();
+  const removeLimitMutation = useRemoveSpendLimit();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -71,12 +74,52 @@ export function SpendLimitForm({
         </div>
       );
       setAmount("");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to set spend limit");
+    } catch (err: unknown) {
+      const formatted = formatWalletError(err, "policy");
+      toast.error(formatted.title, { description: formatted.description });
     }
   };
 
-  const windowLabel = WINDOWS.find((w) => w.value === String(activeLimit?.windowSecs))?.label || `${activeLimit?.windowSecs ?? 0}s`;
+  const handleRemove = async () => {
+    if (!credentialId) {
+      toast.error("Signing credential not found in session. Please log in again.");
+      return;
+    }
+
+    try {
+      toast.info("Please verify the passkey prompt to remove the active spend limit...");
+      const res = await removeLimitMutation.mutateAsync({
+        walletAddress,
+        tokenAddress: NATIVE_XLM_CONTRACT_ID,
+        credentialId,
+      });
+
+      toast.success(
+        <div>
+          <p className="font-medium">Spend limit removed on-chain</p>
+          <a
+            href={`https://stellar.expert/explorer/testnet/tx/${res.txHash}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-primary underline inline-flex items-center gap-1 mt-1"
+          >
+            View transaction <ExternalLink className="size-3" />
+          </a>
+        </div>
+      );
+    } catch (err: unknown) {
+      const formatted = formatWalletError(err, "policy");
+      toast.error(formatted.title, { description: formatted.description });
+    }
+  };
+
+  const windowLabel =
+    WINDOWS.find((w) => w.value === String(activeLimit?.windowSecs))?.label ||
+    `${activeLimit?.windowSecs ?? 0}s`;
+  const remainingAllowance =
+    activeLimit && activeLimit.amount > activeLimit.currentAccumulated
+      ? activeLimit.amount - activeLimit.currentAccumulated
+      : 0n;
 
   return (
     <div className="space-y-6">
@@ -91,7 +134,10 @@ export function SpendLimitForm({
               </CardDescription>
             </div>
             <div className="flex items-center gap-2 shrink-0">
-              <Badge variant="outline" className="border-primary/40 bg-primary/10 text-primary font-medium flex items-center gap-1">
+              <Badge
+                variant="outline"
+                className="border-primary/40 bg-primary/10 text-primary font-medium flex items-center gap-1"
+              >
                 <ShieldCheck className="size-3.5" />
                 Enforced On-Chain
               </Badge>
@@ -109,7 +155,10 @@ export function SpendLimitForm({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="rounded-xl border border-border bg-muted/20 p-4">
                   <p className="text-xs text-muted-foreground uppercase font-medium">Limit Cap</p>
-                  <p className="text-2xl font-semibold mt-1">{formatXLM(activeLimit.amount)} <span className="text-sm font-normal text-muted-foreground">XLM</span></p>
+                  <p className="text-2xl font-semibold mt-1">
+                    {formatXLM(activeLimit.amount)}{" "}
+                    <span className="text-sm font-normal text-muted-foreground">XLM</span>
+                  </p>
                 </div>
                 <div className="rounded-xl border border-border bg-muted/20 p-4">
                   <p className="text-xs text-muted-foreground uppercase font-medium">Rolling Window</p>
@@ -120,12 +169,37 @@ export function SpendLimitForm({
                 </div>
                 <div className="rounded-xl border border-border bg-muted/20 p-4">
                   <p className="text-xs text-muted-foreground uppercase font-medium">Spent in Window</p>
-                  <p className="text-2xl font-semibold mt-1">{formatXLM(activeLimit.currentAccumulated)} <span className="text-sm font-normal text-muted-foreground">XLM</span></p>
+                  <p className="text-2xl font-semibold mt-1">
+                    {formatXLM(activeLimit.currentAccumulated)}{" "}
+                    <span className="text-sm font-normal text-muted-foreground">XLM</span>
+                  </p>
                 </div>
               </div>
-              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
-                <span>Remaining allowance: <strong className="text-foreground">{formatXLM(activeLimit.amount - activeLimit.currentAccumulated)} XLM</strong></span>
-                <span className="font-mono">Policy: {POLICY_CONTRACT ? `${POLICY_CONTRACT.slice(0, 8)}...` : "Active"}</span>
+              <div className="flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground pt-1">
+                <span>
+                  Remaining allowance:{" "}
+                  <strong className="text-foreground">{formatXLM(remainingAllowance)} XLM</strong>
+                </span>
+                <div className="flex items-center gap-3">
+                  <span className="font-mono">
+                    Policy: {POLICY_CONTRACT ? `${POLICY_CONTRACT.slice(0, 8)}...` : "Active"}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                    onClick={handleRemove}
+                    disabled={removeLimitMutation.isPending}
+                  >
+                    {removeLimitMutation.isPending ? (
+                      <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                    ) : (
+                      <Trash2 className="mr-1.5 size-3.5" />
+                    )}
+                    Remove Limit
+                  </Button>
+                </div>
               </div>
             </div>
           ) : (
@@ -149,7 +223,11 @@ export function SpendLimitForm({
           <CardContent className="space-y-5 pt-6">
             <div className="space-y-2">
               <Label>Asset</Label>
-              <Select value={NATIVE_XLM_CONTRACT_ID} items={{ [NATIVE_XLM_CONTRACT_ID]: "XLM (Native)" }} disabled>
+              <Select
+                value={NATIVE_XLM_CONTRACT_ID}
+                items={{ [NATIVE_XLM_CONTRACT_ID]: "XLM (Native)" }}
+                disabled
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
@@ -173,7 +251,11 @@ export function SpendLimitForm({
             </div>
             <div className="space-y-2">
               <Label>Time Window</Label>
-              <Select value={windowSecs} onValueChange={(v) => v && setWindowSecs(v)} items={WINDOWS}>
+              <Select
+                value={windowSecs}
+                onValueChange={(v) => v && setWindowSecs(v)}
+                items={WINDOWS}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>

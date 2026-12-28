@@ -17,7 +17,9 @@ import {
 } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { PasskeyPrompt } from "./PasskeyPrompt";
-import { ArrowUpRight, CheckCircle2, Loader2 } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { formatWalletError } from "@/lib/errors";
+import { ArrowUpRight, CheckCircle2, Loader2, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
 
 interface QuickSendProps {
@@ -37,6 +39,7 @@ export function QuickSend({ walletAddress, credentialId, disabled }: QuickSendPr
   const [recipient, setRecipient] = useState("");
   const [amount, setAmount] = useState("");
   const [txHash, setTxHash] = useState<string | undefined>();
+  const [errorInfo, setErrorInfo] = useState<{ title: string; description: string } | null>(null);
 
   const send = useSendTransaction();
   const { data: txStatus } = useTransactionStatus(txHash);
@@ -51,6 +54,7 @@ export function QuickSend({ walletAddress, credentialId, disabled }: QuickSendPr
   })();
 
   const executeSend = async () => {
+    setErrorInfo(null);
     setStep("passkey");
     try {
       const result = await send.mutateAsync({
@@ -62,8 +66,10 @@ export function QuickSend({ walletAddress, credentialId, disabled }: QuickSendPr
       setTxHash(result.txHash);
       setStep("submitted");
       toast.success("Transaction confirmed on Stellar testnet");
-    } catch (err: any) {
-      toast.error(err?.message || "Failed to send transaction");
+    } catch (err: unknown) {
+      const formatted = formatWalletError(err, "wallet");
+      setErrorInfo({ title: formatted.title, description: formatted.description });
+      toast.error(formatted.title, { description: formatted.description });
       setStep("form");
     }
   };
@@ -77,6 +83,7 @@ export function QuickSend({ walletAddress, credentialId, disabled }: QuickSendPr
         setRecipient("");
         setAmount("");
         setTxHash(undefined);
+        setErrorInfo(null);
       }, 300);
     }
   };
@@ -98,6 +105,13 @@ export function QuickSend({ walletAddress, credentialId, disabled }: QuickSendPr
 
         {step === "form" && (
           <div className="space-y-4 py-2">
+            {errorInfo && (
+              <Alert variant="destructive" role="alert">
+                <ShieldAlert className="h-4 w-4" />
+                <AlertTitle>{errorInfo.title}</AlertTitle>
+                <AlertDescription>{errorInfo.description}</AlertDescription>
+              </Alert>
+            )}
             <div className="space-y-2">
               <Label htmlFor="recipient">Recipient Address</Label>
               <Input

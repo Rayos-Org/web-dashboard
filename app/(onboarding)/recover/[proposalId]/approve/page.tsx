@@ -1,13 +1,15 @@
 "use client";
 
 import { useState, use } from "react";
+import { useSearchParams } from "next/navigation";
 import { useApproveRecovery, useRecoveryProposal } from "@/hooks/useRecovery";
+import { isStellarAddress } from "@/hooks/useWallet";
+import { formatWalletError } from "@/lib/errors";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import { Separator } from "@/components/ui/separator";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { toast } from "sonner";
 import { PasskeyPrompt } from "@/components/wallet/PasskeyPrompt";
@@ -20,17 +22,26 @@ export default function ApproveRecoveryPage({
   params: Promise<{ proposalId: string }>;
 }) {
   const { proposalId } = use(params);
+  const searchParams = useSearchParams();
   const { data: proposalStatus, isLoading } = useRecoveryProposal(proposalId);
   const approveRecovery = useApproveRecovery();
 
-  const [walletAddress, setWalletAddress] = useState("");
+  const [walletAddress, setWalletAddress] = useState(() => searchParams.get("wallet") ?? "");
+  const [guardianAddress, setGuardianAddress] = useState("");
   const [isProcessing, setIsProcessing] = useState(false);
   const [showPasskey, setShowPasskey] = useState(false);
   const [done, setDone] = useState(false);
 
   const handleApprove = async () => {
-    if (!walletAddress.trim() || walletAddress.trim().length !== 56) {
-      toast.error("Enter a valid 56-character Stellar wallet address");
+    const cleanWallet = walletAddress.trim().toUpperCase();
+    const cleanGuardian = guardianAddress.trim().toUpperCase();
+
+    if (!cleanWallet.startsWith("C") || cleanWallet.length !== 56 || !isStellarAddress(cleanWallet)) {
+      toast.error("Enter the target wallet's valid 56-character contract address (C...)");
+      return;
+    }
+    if (!isStellarAddress(cleanGuardian)) {
+      toast.error("Enter your valid 56-character Guardian Stellar address (G... or C...)");
       return;
     }
 
@@ -38,26 +49,30 @@ export default function ApproveRecoveryPage({
     setShowPasskey(true);
 
     try {
-      // Guardian signs with their passkey
+      // Guardian verifies presence via WebAuthn before relay approval is recorded
       const optsRes = await fetch("/api/webauthn/assert/options", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ userHandle: walletAddress.trim() }),
+        body: JSON.stringify({
+          userHandle: cleanGuardian,
+          rpId: window.location.hostname,
+        }),
       });
       if (!optsRes.ok) throw new Error("Failed to get passkey options");
       const options = await optsRes.json();
       await startAuthentication(options);
 
-      // Submit the real approval to backend
       await approveRecovery.mutateAsync({
-        walletAddress: walletAddress.trim(),
+        walletAddress: cleanWallet,
         proposalId,
+        guardianAddress: cleanGuardian,
       });
 
       setDone(true);
       toast.success("Approval submitted successfully");
-    } catch (err: any) {
-      toast.error(err.message || "Failed to approve recovery");
+    } catch (err: unknown) {
+      const formatted = formatWalletError(err, "policy");
+      toast.error(formatted.title, { description: formatted.description });
     } finally {
       setIsProcessing(false);
       setShowPasskey(false);
@@ -80,7 +95,7 @@ export default function ApproveRecoveryPage({
         </div>
         <h2 className="text-2xl font-bold">Approval Submitted</h2>
         <p className="text-muted-foreground max-w-sm">
-          Your approval has been recorded on-chain. The wallet owner will be notified once the threshold is met.
+          Your guardian approval has been verified and recorded. The wallet owner can execute recovery once the threshold and timelock are met.
         </p>
         <Badge variant="outline" className="text-sm px-4 py-1">You can close this page</Badge>
       </div>
@@ -92,7 +107,7 @@ export default function ApproveRecoveryPage({
       <CardHeader className="px-0 pt-0">
         <CardTitle className="text-2xl sm:text-3xl">Guardian Approval</CardTitle>
         <CardDescription>
-          You have been asked to approve a wallet recovery as a trusted guardian.
+          You have been asked to approve a wallet recovery as a registered on-chain guardian.
         </CardDescription>
       </CardHeader>
 
@@ -123,10 +138,10 @@ export default function ApproveRecoveryPage({
           )}
         </div>
 
-        {proposalStatus?.status !== "pending" && (
+        {proposalStatus?.status && proposalStatus.status !== "pending" && (
           <Alert>
             <AlertDescription>
-              This proposal is <strong>{proposalStatus?.status}</strong> and no longer needs approval.
+              This proposal is <strong>{proposalStatus.status}</strong> and no longer needs approval.
             </AlertDescription>
           </Alert>
         )}
@@ -134,17 +149,31 @@ export default function ApproveRecoveryPage({
         {showPasskey ? (
           <PasskeyPrompt isProcessing={isProcessing} message="Sign your approval with your passkey…" />
         ) : (
-          <div className="space-y-2">
-            <Label>Your Wallet Address (Guardian)</Label>
-            <Input
-              placeholder="G... (your 56-character Stellar address)"
-              value={walletAddress}
-              onChange={(e) => setWalletAddress(e.target.value)}
-              className="font-mono text-sm"
-            />
-            <p className="text-xs text-muted-foreground">
-              This is used to look up your passkey for signing.
-            </p>
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="target-wallet-address">Recovering Wallet Address</Label>
+              <Input
+                id="target-wallet-address"
+                placeholder="C... (56-character contract address)"
+                value={walletAddress}
+                onChange={(e) => setWalletAddress(e.target.value)}
+                className="font-mono text-sm"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="guardian-address">Your Guardian Address</Label>
+              <Input
+                id="guardian-address"
+                placeholder="G... or C... (registered on-chain guardian)"
+                value={guardianAddress}
+                onChange={(e) => setGuardianAddress(e.target.value)}
+                className="font-mono text-sm"
+              />
+              <p className="text-xs text-muted-foreground">
+                Verified against the wallet&apos;s on-chain PolicyContract guardian list.
+              </p>
+            </div>
           </div>
         )}
       </CardContent>
@@ -157,6 +186,7 @@ export default function ApproveRecoveryPage({
             onClick={handleApprove}
             disabled={
               !walletAddress.trim() ||
+              !guardianAddress.trim() ||
               isProcessing ||
               proposalStatus?.status !== "pending"
             }

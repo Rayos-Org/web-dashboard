@@ -38,7 +38,111 @@ export function useSetSpendLimit() {
   });
 }
 
+export function useRemoveSpendLimit() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      walletAddress: string;
+      tokenAddress: string;
+      credentialId: string;
+    }) => {
+      return walletSdk.removeSpendLimit(params);
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["spend-limit", variables.walletAddress, variables.tokenAddress],
+      });
+    },
+  });
+}
+
+// On-Chain Allow-List Policy
+export function useAllowListEnabled(walletAddress?: string) {
+  return useQuery({
+    queryKey: ["allow-list-enabled", walletAddress],
+    queryFn: async () => {
+      if (!walletAddress) return false;
+      return walletSdk.isAllowListEnabled(walletAddress);
+    },
+    enabled: !!walletAddress,
+    staleTime: 30_000,
+  });
+}
+
+export function useSetAllowListEnabled() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      walletAddress: string;
+      enabled: boolean;
+      credentialId: string;
+    }) => {
+      return walletSdk.setAllowListEnabled(params);
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["allow-list-enabled", variables.walletAddress],
+      });
+    },
+  });
+}
+
+export function useSetAllowList() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      walletAddress: string;
+      targetAddress: string;
+      allowed: boolean;
+      credentialId: string;
+    }) => {
+      return walletSdk.setAllowList(params);
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({
+        queryKey: ["allow-list-status", variables.walletAddress],
+      });
+    },
+  });
+}
+
 // On-Chain Guardian Policy
+export function useGuardians(walletAddress?: string) {
+  return useQuery({
+    queryKey: ["guardians", walletAddress],
+    queryFn: async (): Promise<string[]> => {
+      if (!walletAddress) return [];
+      return walletSdk.getGuardians(walletAddress);
+    },
+    enabled: !!walletAddress,
+    staleTime: 30_000,
+  });
+}
+
+export function useRecoveryThreshold(walletAddress?: string) {
+  return useQuery({
+    queryKey: ["recovery-threshold", walletAddress],
+    queryFn: async (): Promise<number> => {
+      if (!walletAddress) return 0;
+      return walletSdk.getRecoveryThreshold(walletAddress);
+    },
+    enabled: !!walletAddress,
+    staleTime: 30_000,
+  });
+}
+
+export function useRecoveryTimelock(walletAddress?: string) {
+  return useQuery({
+    queryKey: ["recovery-timelock", walletAddress],
+    queryFn: async (): Promise<bigint> => {
+      if (!walletAddress) return 0n;
+      return walletSdk.getRecoveryTimelock(walletAddress);
+    },
+    enabled: !!walletAddress,
+    staleTime: 30_000,
+  });
+}
+
 export function useAddGuardian() {
   const queryClient = useQueryClient();
   return useMutation({
@@ -52,6 +156,7 @@ export function useAddGuardian() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["wallet", variables.walletAddress] });
       queryClient.invalidateQueries({ queryKey: ["guardians", variables.walletAddress] });
+      queryClient.invalidateQueries({ queryKey: ["recovery-threshold", variables.walletAddress] });
     },
   });
 }
@@ -69,6 +174,39 @@ export function useRemoveGuardian() {
     onSuccess: (_, variables) => {
       queryClient.invalidateQueries({ queryKey: ["wallet", variables.walletAddress] });
       queryClient.invalidateQueries({ queryKey: ["guardians", variables.walletAddress] });
+      queryClient.invalidateQueries({ queryKey: ["recovery-threshold", variables.walletAddress] });
+    },
+  });
+}
+
+export function useSetRecoveryThreshold() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      walletAddress: string;
+      threshold: number;
+      credentialId: string;
+    }) => {
+      return walletSdk.setRecoveryThreshold(params);
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["recovery-threshold", variables.walletAddress] });
+    },
+  });
+}
+
+export function useSetRecoveryTimelock() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (params: {
+      walletAddress: string;
+      delaySecs: bigint;
+      credentialId: string;
+    }) => {
+      return walletSdk.setRecoveryTimelock(params);
+    },
+    onSuccess: (_, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["recovery-timelock", variables.walletAddress] });
     },
   });
 }
@@ -99,7 +237,7 @@ export interface SessionKey {
   createdAt: string;
 }
 
-// Session Keys
+// Session Keys (relay-managed delegation metadata)
 export function useSessionKeys(walletAddress?: string) {
   return useQuery({
     queryKey: ["sessions", walletAddress],
