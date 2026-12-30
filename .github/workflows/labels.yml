@@ -1,4 +1,4 @@
-name: Sync Labels
+name: "Maintenance · Sync GitHub Labels"
 
 on:
   push:

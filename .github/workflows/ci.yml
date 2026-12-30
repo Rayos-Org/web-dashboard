@@ -1,10 +1,15 @@
-name: CI
+name: "CI · Web Dashboard (Typecheck, Lint, Build, Unit & E2E)"
 
 on:
   push:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: web-dashboard-ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   # Dummy values so lib/config.ts validation passes during build/typecheck
@@ -18,6 +23,7 @@ env:
 
 jobs:
   build-and-test:
+    name: Integration (Typecheck, Lint, Build, Vitest & Playwright)
     runs-on: ubuntu-latest
 
     steps:
