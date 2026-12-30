@@ -126,11 +126,12 @@ Guardian Wallet is built across four repositories. Here's how they connect:
 
 ```
 web-dashboard/
-├── app/                      ← Next.js App Router
-│   ├── (onboarding)/         ← Public flows: create, login, recover
-│   ├── (dashboard)/          ← Protected: wallet, policies, guardians
-│   ├── api/                  ← Route Handlers proxying to relay-backend
-│   └── actions/              ← Server Actions (login/logout)
+│   ├── app/                  ← Next.js App Router
+│   │   ├── (onboarding)/     ← Public flows: create, login, recover
+│   │   ├── (dashboard)/      ← Protected: wallet, policies, guardians, error.tsx
+│   │   ├── admin/            ← Password-protected telemetry console
+│   │   ├── api/              ← Route Handlers proxying to relay-backend
+│   │   └── error.tsx         ← Global App Router error boundary
 │
 ├── components/
 │   ├── ui/                   ← shadcn/ui primitives — never edited directly
@@ -320,6 +321,7 @@ graph TB
 ```bash
 pnpm test --run      # Unit + component tests (Vitest)
 pnpm test:e2e        # End-to-end tests (Playwright, 3 browsers)
+E2E_TESTNET=1 pnpm test:e2e --project=chromium tests/testnet-flow.spec.ts  # Live Stellar Testnet CDP flow (create -> fund -> 3 XLM limit -> under/over-limit -> re-login)
 pnpm tsc --noEmit    # TypeScript strict check
 pnpm lint            # ESLint
 pnpm build           # Production build (zero warnings = CI gate)
