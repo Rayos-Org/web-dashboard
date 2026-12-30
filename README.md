@@ -18,7 +18,7 @@
     <img alt="Tailwind CSS v4" src="https://img.shields.io/badge/Tailwind%20CSS-v4-06B6D4?logo=tailwindcss&logoColor=white&style=flat-square" />
     <img alt="shadcn/ui" src="https://img.shields.io/badge/shadcn%2Fui-black?logo=shadcnui&style=flat-square" />
     <img alt="Stellar" src="https://img.shields.io/badge/Stellar-Testnet-7B3FE4?logo=stellar&style=flat-square" />
-    <img alt="pnpm" src="https://img.shields.io/badge/pnpm-9-F69220?logo=pnpm&logoColor=white&style=flat-square" />
+    <img alt="pnpm" src="https://img.shields.io/badge/pnpm-11-F69220?logo=pnpm&logoColor=white&style=flat-square" />
     <a href="https://github.com/Rayos-Org/web-dashboard/actions">
       <img alt="CI" src="https://img.shields.io/github/actions/workflow/status/Rayos-Org/web-dashboard/ci.yml?branch=main&label=CI&logo=githubactions&logoColor=white&style=flat-square" />
     </a>
@@ -68,7 +68,7 @@ Guardian Wallet is built across four repositories. Here's how they connect:
                  ▼
 ┌────────────────────────────────────────────────────────────────┐
 │              wallet-contracts (Soroban / Rust)                   │
-│        GuardianWallet · PolicyModule · RecoveryModule            │
+│       FactoryContract · WalletContract · PolicyContract          │
 └────────────────────────────────────────────────────────────────┘
 ```
 
@@ -94,15 +94,25 @@ Guardian Wallet is built across four repositories. Here's how they connect:
 - One-tap testnet funding through the relay faucet (the relay's sponsor account sends XLM to the contract)
 - Sends are passkey-signed Soroban auth entries: the wallet contract verifies the WebAuthn signature on-chain, the relay only pays the fee
 
-### 🛡️ Spend Policies & Guardians (preview)
-- **Spend Limits**, **Session Keys** and **Contract Allow-List** screens are wired to the policy contract's interface but are shown as *previews* — the policy contract is not yet linked to the wallet's `__check_auth`, so the UI is deliberately read-only rather than pretending to sign
-- **Guardians** lists the wallet's live on-chain signers; adding guardians / recovery ships with the recovery module
+### 🛡️ On-Chain Policies & Guardians (`PolicyContract`)
+- **Spend Limits**: Passkey-signed `set_spend_limit` / `remove_spend_limit` enforced directly inside `WalletContract::__check_auth` on Soroban
+- **Contract Allow-List**: Per-wallet on-chain `set_allow_list_enabled` and `set_allow_list` verified inside `__check_auth`
+- **Session Keys (`Relay Records`)**: Passkey-signed relay delegation records tracked in `relay-backend`
+- **Guardians**: On-chain `get_guardians`, `add_guardian`, `remove_guardian`, `set_recovery_threshold`, and `set_recovery_timelock`
 
-### 👥 Social Recovery
-- Configure trusted guardian signers with configurable weights (M-of-N threshold)
-- Lost your device? Initiate recovery from a new device — generates a new passkey and proposes it to your guardians
-- Guardians approve via a shareable link — no app download required
-- Timelock and approval status polled in real time
+### 👥 Social Recovery & Telemetry
+- Lost your device? Initiate recovery at `/recover` — creates a new passkey, polls approvals + timelock countdown, and executes via `/api/recovery/execute`
+- Guardians approve via shareable link `/recover/[proposalId]/approve` verified against on-chain guardian membership
+- Wallet owners can cancel active recovery proposals on-chain from `RecoveryStatusBanner`
+- Password-protected `/admin` telemetry console for relay health, wallet activity, and ops overview
+
+### 🧪 Live Testnet v2.1 Contracts
+
+| Contract / Artifact | Stellar Testnet Address / Hash |
+|---|---|
+| `FactoryContract` | `CCO7K4BCHDU2U2VBTHA3WWICUAWWO76SNJMFSVFT2GDRWOZ2RRIMATH7` |
+| `PolicyContract` | `CBF5XN5B6TZ4ZKWGOAZZMA3SZDE3BAY6Z35VZCMYG75XZ7DZ4XK36JYA` |
+| `Wallet WASM Hash` | `025cbeb61a58a412866c2b526f298c7a77bcac2a80347878badc3aa14aed7d93` |
 
 ### 🎨 UI / UX
 - Dark mode by default (animated light/dark switch), Geist Sans + Geist Mono, Indigo accent (`#4F46E5` / `#6D6AF7` on dark)
@@ -129,16 +139,18 @@ web-dashboard/
 │   └── guardians/            ← GuardianList, RecoveryStatusBanner
 │
 ├── hooks/                    ← All data fetching (React Query + SDK)
-│   ├── useWallet.ts          ← Wallet state, send transaction
-│   ├── usePolicies.ts        ← Session keys CRUD
-│   ├── useRecovery.ts        ← Recovery proposal lifecycle
+│   ├── useWallet.ts          ← Wallet state, send transaction, faucet
+│   ├── usePolicies.ts        ← On-chain spend limits, allow-list, guardians & relay sessions
+│   ├── useRecovery.ts        ← Recovery propose / approve / execute lifecycle
 │   └── useTransactions.ts    ← SDK: transfer history (Soroban events), tx status
 │
 ├── lib/                      ← Shared utilities
 │   ├── auth.ts               ← JWT session (jose)
+│   ├── admin-auth.ts         ← Password-protected /admin session helpers
 │   ├── config.ts             ← Zod-validated env vars
+│   ├── errors.ts             ← Plain-language SDK/Soroban/WebAuthn error decoder
 │   ├── proxy.ts              ← Generic relay-backend proxy
-│   └── sdk-client.ts         ← WalletSdk singleton
+│   └── sdk-client.ts         ← WalletSdk v0.3.0 singleton
 │
 ├── docs/                     ← Contributor documentation
 │   ├── ARCHITECTURE.md       ← Deep-dive into structure and decisions
@@ -268,10 +280,10 @@ graph TB
         REC["Recovery Module"]
     end
 
-    subgraph Contracts["⛓️ Stellar Testnet (Soroban)"]
-        GW["GuardianWallet Contract"]
-        PM["PolicyModule Contract"]
-        RM["RecoveryModule Contract"]
+    subgraph Contracts["⛓️ Stellar Testnet (Soroban v2.1)"]
+        GW["WalletContract"]
+        PM["PolicyContract"]
+        FC["FactoryContract"]
     end
 
     APIProxy -->|HTTP JSON| Backend
@@ -366,10 +378,10 @@ pnpm dev
 
 1. Click the button above — or import the repo manually at [vercel.com/new](https://vercel.com/new)
 2. Add all environment variables in the Vercel Project Settings
-3. Set `NEXT_PUBLIC_WEBAUTHN_RP_ID` to your **production domain** (e.g., `rayos-stellar-frontend.vercel.app`)
+3. Set `NEXT_PUBLIC_WEBAUTHN_RP_ID` to your **production domain** (e.g., `rayos-web.vercel.app`)
 4. Deploy
 
-> The live deployment is at **[rayos-stellar-frontend.vercel.app](https://rayos-stellar-frontend.vercel.app)**
+> The live deployment is at **[rayos-web.vercel.app](https://rayos-web.vercel.app/)**
 
 ---
 
