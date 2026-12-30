@@ -69,7 +69,7 @@ test.describe("testnet wallet flow", () => {
     await page.goto(`${BASE}/policies`, { waitUntil: "networkidle" });
     await page.getByLabel(/Limit Amount/i).fill("3");
     await page.getByRole("button", { name: /Set Spend Limit/i }).click();
-    await expect(page.getByText(/3\.00/)).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByText(/3\.00/).first()).toBeVisible({ timeout: 90_000 });
 
     // 5. Return to /wallet: send 2 XLM (under limit) -> succeeds on-chain
     await page.goto(`${BASE}/wallet`, { waitUntil: "networkidle" });
